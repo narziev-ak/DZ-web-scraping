@@ -22,45 +22,63 @@ def get_articles():
     
     print(f"Найдено статей: {len(articles)}\n")
     
-    # === ОТЛАДКА: посмотрим, что мы извлекаем ===
-    for i, article in enumerate(articles[:3]):  # Первые 3 статьи для проверки
-        print(f"\n--- Статья {i+1} ---")
-        
-        title_tag = article.find('a', class_='tm-title__link')
-        title = title_tag.text.strip() if title_tag else "Заголовок не найден"
-        print(f"Заголовок: {title}")
-        
-        preview_tag = article.find('div', class_='tm-article-body')
-        preview_text = preview_tag.text.strip() if preview_tag else "Превью не найдено"
-        print(f"Превью (первые 100 символов): {preview_text[:100]}...")
-        
-        full_text = (title + " " + preview_text).lower()
-        print(f"Текст для поиска: {full_text[:150]}...")
-        
-        found_keywords = [kw for kw in KEYWORDS if kw.lower() in full_text]
-        print(f"Найденные ключевые слова: {found_keywords}")
-    # ===========================================
-    
     matched_articles = []
     
     for article in articles:
+        # === 1. Заголовок ===
         title_tag = article.find('a', class_='tm-title__link')
         if not title_tag:
             continue
         title = title_tag.text.strip()
         link = "https://habr.com" + title_tag['href']
         
-        time_tag = article.find('time')
-        if time_tag:
-            date = time_tag['datetime'] if time_tag.has_attr('datetime') else time_tag.text.strip()
+        # === 2. Дата (исправлено) ===
+        # Ищем time внутри контейнера с классом tm-article-datetime-published
+        datetime_container = article.find('span', class_='tm-article-datetime-published')
+        if datetime_container:
+            time_tag = datetime_container.find('time')
+            if time_tag and time_tag.has_attr('datetime'):
+                date = time_tag['datetime']
+            else:
+                date = datetime_container.text.strip()
         else:
-            date = "Дата не найдена"
+            # Альтернативный способ: ищем любой time в статье
+            time_tag = article.find('time')
+            if time_tag:
+                date = time_tag['datetime'] if time_tag.has_attr('datetime') else time_tag.text.strip()
+            else:
+                date = "Дата не найдена"
         
-        preview_tag = article.find('div', class_='tm-article-body')
-        preview_text = preview_tag.text.strip() if preview_tag else ""
+        # === 3. Собираем ВСЮ видимую информацию из карточки ===
+        text_parts = []
         
-        full_text = (title + " " + preview_text).lower()
+        # 3.1 Заголовок
+        text_parts.append(title)
         
+        # 3.2 Хабы (разделы)
+        hubs = article.find_all('a', class_='tm-publication-hub__link')
+        for hub in hubs:
+            text_parts.append(hub.text.strip())
+        
+        # 3.3 Превью (текст статьи)
+        lead = article.find('div', class_='lead')
+        if lead:
+            text_parts.append(lead.text.strip())
+        
+        # 3.4 Лейблы (тип статьи)
+        labels = article.find_all('span', class_='publication-label')
+        for label in labels:
+            text_parts.append(label.text.strip())
+        
+        # 3.5 Теги
+        tags = article.find_all('a', class_='tm-article-snippet__tag')
+        for tag in tags:
+            text_parts.append(tag.text.strip())
+        
+        # === 4. Объединяем весь текст для поиска ===
+        full_text = " ".join(text_parts).lower()
+        
+        # === 5. Проверка ключевых слов ===
         if any(keyword.lower() in full_text for keyword in KEYWORDS):
             matched_articles.append({
                 'date': date,
@@ -68,13 +86,15 @@ def get_articles():
                 'link': link
             })
     
-    print("\n" + "=" * 80)
+    # === 6. Вывод результата ===
+    print("=" * 80)
     print(f"Статьи, содержащие ключевые слова {KEYWORDS}:")
     print("=" * 80)
     
     if matched_articles:
         for article in matched_articles:
             print(f"{article['date']} – {article['title']} – {article['link']}")
+        print(f"\nВсего найдено: {len(matched_articles)} статей")
     else:
         print("Статей с заданными ключевыми словами не найдено.")
 
